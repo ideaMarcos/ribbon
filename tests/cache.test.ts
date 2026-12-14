@@ -25,7 +25,7 @@ test('a warm cache shows Robo, the WARM chip and the minutes left, folded', asyn
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   await $.classic.SessionStart({ source: 'resume', seconds_since_last_response: WARM_IDLE, context_tokens: 770000, model: 'claude-opus-5-5' })
 
-  const band = await $.ui.mount({ plugin: 'ribbon', surface: 'desktop', component: 'AbovePrompt', props: PROPS })
+  const band = await $.ui.mount({ plugin: 'ribbon', surface: 'desktop', component: 'AbovePrompt', props: { ...PROPS, bodyColumns: 120 } })
   // Drawings keep no key in the kit, so they are found by what they say.
   const alts = (await band.findAll({ type: 'Svg' })).map(s => s.props.alt)
   expect(alts).toEqual(['Robo, bobbing', 'WARM'])
@@ -72,7 +72,7 @@ test('squeezed, the folded cache stacks as a third block, then takes its own row
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   await $.classic.SessionStart({ source: 'resume', seconds_since_last_response: WARM_IDLE, context_tokens: 770000, model: 'claude-opus-5-5' })
 
-  const half = await $.ui.mount({ plugin: 'ribbon', surface: 'desktop', component: 'AbovePrompt', props: { ...PROPS, bodyColumns: 53 } })
+  const half = await $.ui.mount({ plugin: 'ribbon', surface: 'desktop', component: 'AbovePrompt', props: { ...PROPS, bodyColumns: 90 } })
   expect(await half.find({ key: 'block' })).toBeDefined()
   expect(await half.find({ text: '42m left' })).toBeDefined()
   expect(await half.find({ text: '$0.15' })).toBeDefined()
@@ -118,4 +118,29 @@ test('a cleared session drops the cache until the next reply', async ($, on) => 
   expect(await band.findAll({ type: 'Svg' })).toEqual([])
   expect(await band.find({ text: ' 99% left' })).toBeDefined()
   await band.unmount()
+})
+
+test('with the cache showing, a band too narrow for one row demotes instead of clipping', async ($, on) => {
+  mock.store(on)
+  mock.clock(on, { now: NOW })
+  on('session.start', ($, e) => ({ cwd: e.cwd }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1000000 }, rateLimits: WINDOWS } }))
+  on('classic.SessionStart', () => ({}))
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await $.classic.SessionStart({ source: 'resume', seconds_since_last_response: WARM_IDLE, context_tokens: 770000, model: 'claude-opus-5-5' })
+
+  // 100 columns fits two windows on one row, but not the cache too: it stacks.
+  const mid = await $.ui.mount({ plugin: 'ribbon', surface: 'desktop', component: 'AbovePrompt', props: { ...PROPS, bodyColumns: 100 } })
+  expect(await mid.find({ key: 'inline' })).toBeUndefined()
+  expect(await mid.find({ key: 'block' })).toBeDefined()
+  expect(await mid.find({ text: 'resets 3h 29m' })).toBeDefined()
+  expect(await mid.find({ key: 'cache-fold' })).toBeDefined()
+  await mid.unmount()
+
+  // 70 columns: the cache takes its own row, the windows keep full dot bars.
+  const half = await $.ui.mount({ plugin: 'ribbon', surface: 'desktop', component: 'AbovePrompt', props: { ...PROPS, bodyColumns: 70 } })
+  expect(await half.find({ key: 'block' })).toBeUndefined()
+  expect(await half.find({ key: 'cache' })).toBeDefined()
+  expect(await half.find({ key: 'cache-fold' })).toBeDefined()
+  await half.unmount()
 })

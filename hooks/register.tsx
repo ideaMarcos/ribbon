@@ -21,6 +21,11 @@ import type { CacheView } from './cache-art'
 const CELLS = 10
 const LOW_AT = 15
 const TIGHT_CELLS = 6
+// Once the cache shows, the row also carries Robo, the chip, its summary and the
+// Show button, and desktop draws each ● wider than a cell: WIDE_AT/TIGHT_AT only
+// budget the two windows, so the row demotes earlier (local patch: it clipped right).
+const CACHE_WIDE_AT = 120
+const CACHE_STACKED_AT = 80
 /** How often the band redraws, so the countdown and the warm-to-cold flip stay current. */
 const TICK_MS = 30_000
 
@@ -245,7 +250,9 @@ export const register: Register = on => {
           <Text key="gap"> </Text>,
           (() => {
             const c = chipSvg(mode)
-            return <Svg key="chip" source={c.source} alt={WORD[mode]} width={c.w} height={c.h} />
+            // Drawn as a plain image the chip showed only its dark alt text on desktop
+            // (local patch); the sandboxed frame Robo and the card use draws it.
+            return <Svg key="chip" source={c.source} alt={WORD[mode]} width={c.w} height={c.h} isInteractive />
           })(),
         ]
       : [<Text key="chip" backgroundColor={hue} color={INK} bold>{` ${WORD[mode]} `}</Text>]
@@ -265,12 +272,17 @@ export const register: Register = on => {
     ) : null
     const grow = <Box key="grow" flexGrow={1} />
 
+    // The row's own layout: the card keeps `kind`, sized to the band's pixels.
+    const rowKind = columns >= CACHE_WIDE_AT ? 'wide' : columns >= CACHE_STACKED_AT ? 'stacked' : 'tight'
+    // Wide windows only on a wide row; a demoted row stacks them.
+    const rowUsage = rowKind === 'wide' || list.length === 0 ? usage : list.map(stacked)
+
     let rows
-    if (kind === 'wide') {
+    if (rowKind === 'wide') {
       rows = (
-        <Box key="row" flexDirection="row" paddingX={1} alignItems="center">
+        <Box key="row" flexDirection="row" flexWrap="wrap" paddingX={1} alignItems="center">
           {label}
-          {usage}
+          {rowUsage}
           {open ? null : (
             <Box key="inline" flexDirection="row" flexShrink={0} marginRight={2} alignItems="center">
               {badge}
@@ -281,12 +293,12 @@ export const register: Register = on => {
           {button}
         </Box>
       )
-    } else if (kind === 'stacked') {
+    } else if (rowKind === 'stacked') {
       // The cache becomes a third stacked block, the same shape as 7D and 5H.
       rows = (
-        <Box key="row" flexDirection="row" paddingX={1}>
+        <Box key="row" flexDirection="row" flexWrap="wrap" paddingX={1}>
           {label}
-          {usage}
+          {rowUsage}
           {open ? null : (
             <Box key="block" flexDirection="column" flexShrink={0} marginRight={2}>
               <Box flexDirection="row" alignItems="center">{badge}</Box>
@@ -306,9 +318,9 @@ export const register: Register = on => {
     } else {
       // Narrow: the cache gets its own row under the usage blocks.
       rows = [
-        <Box key="row" flexDirection="row" paddingX={1}>
+        <Box key="row" flexDirection="row" flexWrap="wrap" paddingX={1}>
           {label}
-          {usage}
+          {rowUsage}
         </Box>,
         <Box key="cache" flexDirection="row" paddingX={1} alignItems="center">
           {badge}
